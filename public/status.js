@@ -62,9 +62,9 @@ function count(value) {
 }
 function resultAt(key, date) {
   const record = history?.days?.[date]?.[key];
-  const ok = count(record?.ok), down = count(record?.down);
-  const type = down ? (ok ? "partial" : "failed") : ok ? "healthy" : "unknown";
-  return {ok, down, type};
+  const ok = count(record?.ok), down = count(record?.down), unknown = count(record?.unknown);
+  const type = down ? (ok || unknown ? "partial" : "failed") : unknown ? "indeterminate" : ok ? "healthy" : "unknown";
+  return {ok, down, unknown, type};
 }
 function summary(type, title, description) {
   el("summary").className = "summary " + type;
@@ -96,7 +96,7 @@ function renderSummary(now) {
   } else if (ok.length === services.length) {
     summary("healthy", "すべてのサービスが正常です", "直近の計測で、3つのサービスが応答しました。");
   } else {
-    summary("unknown", "一部の計測結果がありません", "サービスごとの最終結果を下の履歴に表示しています。");
+    summary("unknown", "外部から稼働を確認できないサービスがあります", "外部の計測環境からアプリの応答を確かめられなかった項目を「判定不能」と表示しています。");
   }
 }
 
@@ -111,7 +111,7 @@ function renderService(service, dates, now) {
   const status = last?.services?.[service.key];
   const outdated = at != null && (unavailable || now - at > freshness);
   const known = at != null && ["ok","down"].includes(status);
-  const state = !known ? (unavailable ? "取得できません" : "未計測") : (outdated ? "最終計測 " : "") + (status === "ok" ? "正常" : "障害を検知");
+  const state = status === "unknown" ? "判定不能" : !known ? (unavailable ? "取得できません" : "未計測") : (outdated ? "最終計測 " : "") + (status === "ok" ? "正常" : "障害を検知");
   const badge = make("span", "badge " + (!known || outdated ? "unknown" : status === "ok" ? "healthy" : "failed"), state);
   header.append(name,badge);
   const bars = make("div", "bars");
@@ -120,7 +120,7 @@ function renderService(service, dates, now) {
   const detail = make("div", "day-detail");
   detail.setAttribute("aria-live", "polite");
   const buttons = [];
-  let totalOk = 0, totalDown = 0;
+  let totalOk = 0, totalDown = 0, totalUnknown = 0;
   function choose(i) {
     selection.set(service.key, dates[i]);
     buttons.forEach((button, j) => {
@@ -130,9 +130,9 @@ function renderService(service, dates, now) {
     detail.textContent = buttons[i].title;
   }
   dates.forEach((date, i) => {
-    const {ok, down, type} = resultAt(service.key, date);
-    const label = date.replaceAll("-", "/") + "　" + (ok + down ? "成功 " + ok + "回 ／ 失敗 " + down + "回" : "未計測");
-    totalOk += ok; totalDown += down;
+    const {ok, down, unknown, type} = resultAt(service.key, date);
+    const label = date.replaceAll("-", "/") + "　" + (ok + down + unknown ? "成功 " + ok + "回 ／ 失敗 " + down + "回 ／ 判定不能 " + unknown + "回" : "未計測");
+    totalOk += ok; totalDown += down; totalUnknown += unknown;
     const bar = make("button", "bar " + type);
     bar.type = "button";
     bar.title = label;
@@ -154,7 +154,7 @@ function renderService(service, dates, now) {
   if (prior >= 0) choose(prior);
   const denominator = totalOk + totalDown;
   const ends = make("div", "service-ends");
-  const ratio = denominator ? percent.format(100 * totalOk / denominator) + "%" : "未計測";
+  const ratio = denominator ? percent.format(100 * totalOk / denominator) + "%" : totalUnknown ? "判定不能" : "未計測";
   ends.append(make("span", "", dates[0].slice(5).replace("-", "/")), make("span","","今日"), make("span","","観測成功率 " + ratio));
   card.append(header,bars,ends,detail);
   return card;

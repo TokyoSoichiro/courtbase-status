@@ -3,33 +3,55 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 import json
+import subprocess
+import tempfile
 import time
-from urllib.request import Request, urlopen
 
 ORIGIN = "https://courtbase-softtennis.s1rt.chatgpt.site"
 SERVICES = {"live": ("/live", "pb-root"), "admin": ("/admin", "cb-app"), "database": ("/api/health", None)}
 HISTORY = Path(__file__).resolve().parents[1] / "public" / "history.json"
 JST = timezone(timedelta(hours=9))
 
+def classify(code, headers, body, marker):
+    if any(key.strip().lower() == b"cf-mitigated" and value.strip().lower() == b"challenge"
+           for key, _, value in (line.partition(b":") for line in headers.splitlines())):
+        return "unknown"
+    if code in (404, 410) or 500 <= code <= 599:
+        return "down"
+    if code != 200:
+        return "unknown"
+    if marker is not None:
+        return "ok" if marker.encode() in body else "unknown"
+    try:
+        value = json.loads(body)
+    except (ValueError, UnicodeError):
+        return "unknown"
+    if not isinstance(value, dict) or value.get("service") != "courtbase" or "database" not in value:
+        return "unknown"
+    return "ok" if value["database"] == "ok" else "down"
+
+def check(path, marker):
+    with tempfile.TemporaryDirectory() as directory:
+        headers = Path(directory, "headers")
+        body = Path(directory, "body")
+        try:
+            result = subprocess.run([
+                "curl", "--silent", "--show-error", "--max-time", "15",
+                "--dump-header", str(headers), "--output", str(body),
+                "--write-out", "%{http_code}", ORIGIN + path,
+            ], capture_output=True, timeout=20, check=True)
+            with body.open("rb") as stream:
+                return classify(int(result.stdout), headers.read_bytes(), stream.read(262144), marker)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return "unknown"
+
 def probe(service):
     path, marker = SERVICES[service]
-    for attempt in range(2):
-        try:
-            request = Request(ORIGIN + path, headers={"User-Agent": "Courtbase-availability-monitor/1.0", "Cache-Control": "no-cache"})
-            with urlopen(request, timeout=15) as response:
-                if response.status != 200 or not response.geturl().startswith(ORIGIN + "/"):
-                    raise ValueError("unexpected response")
-                if marker is None:
-                    value = json.load(response)
-                    if value.get("service") != "courtbase" or value.get("database") != "ok":
-                        raise ValueError("database unavailable")
-                elif marker.encode() not in response.read(262144):
-                    raise ValueError("page marker missing")
-                return service,"ok"
-        except Exception:
-            if attempt == 0:
-                time.sleep(3)
-    return service,"down"
+    status = check(path, marker)
+    if status == "down":
+        time.sleep(3)
+        status = check(path, marker)
+    return service, status
 
 def record(history, now, services):
     at = now.astimezone(timezone.utc).isoformat(timespec="seconds")
@@ -40,7 +62,7 @@ def record(history, now, services):
     sample = history["days"].setdefault(date.isoformat(), {})
     for name, status in services.items():
         counts = sample.setdefault(name, {"ok":0,"down":0})
-        counts[status] += 1
+        counts[status] = counts.get(status, 0) + 1
         active = next((x for x in history["incidents"] if x["service"]==name and not x["resolvedAt"]), None)
         if status == "down" and active is None:
             history["incidents"].append({"service":name,"startedAt":at,"resolvedAt":None})

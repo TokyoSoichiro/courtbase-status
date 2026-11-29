@@ -69,6 +69,7 @@ h1 { font-size:clamp(1.85rem,4.3vw,2.65rem); line-height:1.3; letter-spacing:-.0
 .bar.partial, .legend .partial { background:var(--amber-bar); }
 .bar.failed, .legend .failed { background:var(--red-bar); }
 .bar.unknown, .legend .unknown { background:var(--gray-bar); }
+.bar.indeterminate, .legend .indeterminate { background:repeating-linear-gradient(135deg,#b0bac5 0 3px,#e3e8ed 3px 6px); }
 .bar:hover, .bar[aria-pressed="true"] { outline:2px solid #254d35; outline-offset:0; z-index:1; }
 .service-ends { justify-content:flex-start; gap:7px; margin-top:5px; font-variant-numeric:tabular-nums; font-size:.8rem; }
 .service-ends span:nth-child(2) { margin-left:auto; }
