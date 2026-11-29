@@ -1,1 +1,28 @@
-{"last":null,"days":{},"incidents":[],"startedAt":null}
+{
+  "last": {
+    "at": "2026-11-29T02:16:02+00:00",
+    "services": {
+      "live": "ok",
+      "admin": "ok",
+      "database": "ok"
+    }
+  },
+  "days": {
+    "2026-11-29": {
+      "live": {
+        "ok": 1,
+        "down": 0
+      },
+      "admin": {
+        "ok": 1,
+        "down": 0
+      },
+      "database": {
+        "ok": 1,
+        "down": 0
+      }
+    }
+  },
+  "incidents": [],
+  "startedAt": "2026-11-29T02:16:02+00:00"
+}
