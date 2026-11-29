@@ -20,6 +20,26 @@ const dateFormatter = new Intl.DateTimeFormat("ja-JP", {
 const percent = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 2 });
 const serviceNames = Object.fromEntries(services.map(service => [service.key, service.label]));
 const el = id => document.getElementById(id);
+const themeSelect = el("theme");
+const themeStorageKey = "courtbase-status-theme";
+const deviceTheme = matchMedia("(prefers-color-scheme: dark)");
+function applyTheme(preference) {
+  const chosen = ["light", "dark", "system"].includes(preference) ? preference : "system";
+  const dark = chosen === "dark" || (chosen === "system" && deviceTheme.matches);
+  document.documentElement.dataset.preference = chosen;
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.querySelector('meta[name="theme-color"]').content = dark ? "#101a20" : "#fbfcfb";
+  themeSelect.value = chosen;
+}
+applyTheme(document.documentElement.dataset.preference);
+themeSelect.addEventListener("change", () => {
+  applyTheme(themeSelect.value);
+  try { localStorage.setItem(themeStorageKey,themeSelect.value); } catch {}
+});
+deviceTheme.addEventListener("change", () => applyTheme(document.documentElement.dataset.preference));
+window.addEventListener("storage", event => {
+  if (event.key === themeStorageKey || event.key === null) applyTheme(event.newValue);
+});
 let history = null;
 let loading = false;
 let unavailable = false;
