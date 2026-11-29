@@ -1,0 +1,46 @@
+name: Check Courtbase availability
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+concurrency:
+  group: courtbase-status
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  monitor:
+    if: vars.MONITOR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check public services
+        run: python3 scripts/monitor.py
+      - name: Store observations
+        run: |
+          git config user.name "Courtbase Status"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/history.json
+          git commit -m "Update measured service availability"
+          git push
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+          retention-days: 1
+  publish:
+    needs: monitor
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.host.outputs.page_url }}
+    steps:
+      - name: Publish status page
+        uses: actions/deploy-pages@v4
+        id: host
